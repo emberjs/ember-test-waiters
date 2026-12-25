@@ -5,7 +5,11 @@ type Indexable = Record<any, unknown>;
 // this ensures that if @ember/test-waiters exists in multiple places in the
 // build output we will still use a single map of waiters (there really should
 // only be one of them, or else `settled` will not work at all)
-const WAITERS: Map<WaiterName, Waiter> = (function () {
+//
+// The keys only have to be unique. Versions before this one use the name of the
+// waiter, so the key must not be the name: every copy has waiters with the same
+// names, and they would replace each other.
+const WAITERS: Map<unknown, Waiter> = (function () {
   const HAS_SYMBOL = typeof Symbol !== 'undefined';
 
   const symbolName = 'TEST_WAITERS';
@@ -15,11 +19,14 @@ const WAITERS: Map<WaiterName, Waiter> = (function () {
 
   let waiters = global[symbol];
   if (waiters === undefined) {
-    waiters = global[symbol] = new Map<WaiterName, Waiter>();
+    waiters = global[symbol] = new Map<unknown, Waiter>();
   }
 
-  return waiters as Map<WaiterName, Waiter>;
+  return waiters as Map<unknown, Waiter>;
 })();
+
+// The waiters of this copy. Within one copy, a name can only be used once.
+const OWN_WAITERS = new Map<WaiterName, Waiter>();
 
 function indexable<T extends object>(input: T): T & Indexable {
   return input as T & Indexable;
@@ -40,7 +47,10 @@ function getGlobal(): Indexable {
  * @param waiter {Waiter} A test waiter instance
  */
 export function register(waiter: Waiter): void {
-  WAITERS.set(waiter.name, waiter);
+  unregister(waiter);
+
+  OWN_WAITERS.set(waiter.name, waiter);
+  WAITERS.set(waiter, waiter);
 }
 
 /**
@@ -50,7 +60,8 @@ export function register(waiter: Waiter): void {
  * @param waiter {Waiter} A test waiter instance
  */
 export function unregister(waiter: Waiter): void {
-  WAITERS.delete(waiter.name);
+  WAITERS.delete(OWN_WAITERS.get(waiter.name));
+  OWN_WAITERS.delete(waiter.name);
 }
 
 /**
@@ -80,6 +91,7 @@ export function _reset(): void {
   }
 
   WAITERS.clear();
+  OWN_WAITERS.clear();
 }
 
 /**
@@ -100,8 +112,14 @@ export function getPendingWaiterState(): PendingWaiterState {
     if (!waiter.waitUntil()) {
       result.pending++;
 
-      const debugInfo = waiter.debugInfo();
-      result.waiters[waiter.name] = debugInfo || true;
+      const debugInfo = waiter.debugInfo() || true;
+      const existing = result.waiters[waiter.name];
+
+      // Another copy of this package can have a pending waiter with this name.
+      result.waiters[waiter.name] =
+        Array.isArray(existing) && Array.isArray(debugInfo)
+          ? [...existing, ...debugInfo]
+          : (existing ?? debugInfo);
     }
   });
 

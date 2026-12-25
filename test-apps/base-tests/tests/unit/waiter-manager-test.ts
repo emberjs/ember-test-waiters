@@ -55,6 +55,45 @@ if (macroCondition(isDevelopingApp())) {
       assert.deepEqual(waiters, ['@ember/test-waiters:first']);
     });
 
+    test('waiters with the same name in another copy of the package are kept', function (assert) {
+      const name = '@ember/test-waiters:first';
+      const waiter = buildWaiter(name);
+      const waiterOfOtherCopy = {
+        name,
+        waitUntil: () => false,
+        debugInfo: () => [{ label: 'other copy', stack: 'STACK' }],
+      };
+      const sharedWaiters = (globalThis as any)[
+        Symbol.for('TEST_WAITERS')
+      ] as Map<unknown, Waiter>;
+
+      overrideError(MockStableError);
+
+      const token = waiter.beginAsync(undefined, 'this copy');
+      // This is how versions up to 4.1.2 register a waiter.
+      sharedWaiters.set(name, waiterOfOtherCopy);
+
+      assert.deepEqual(getWaiters(), [waiter, waiterOfOtherCopy]);
+      assert.deepEqual(getPendingWaiterState(), {
+        pending: 2,
+        waiters: {
+          [name]: [
+            { label: 'this copy', stack: 'STACK' },
+            { label: 'other copy', stack: 'STACK' },
+          ],
+        },
+      });
+
+      waiter.endAsync(token);
+      sharedWaiters.delete(name);
+
+      assert.false(hasPendingWaiters(), 'precond');
+
+      waiter.beginAsync();
+
+      assert.true(hasPendingWaiters(), 'this copy is still registered');
+    });
+
     test('unregister will correctly remove a waiter', function (assert) {
       const waiter = buildWaiter('@ember/test-waiters:first');
 
