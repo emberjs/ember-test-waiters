@@ -193,6 +193,8 @@ export default class Friendz extends Component {
 
 `waitFor` acts as a wrapper for the generator function, producing another generator function that is registered with the test waiter system, suitable for wrapping in an `ember-concurrency` task. So `@waitFor`/`waitFor()` needs to be applied directly to the generator function, and `@task`/`task()` applied to the result.
 
+`@waitFor` works with both legacy decorators and standard decorators.
+
 ### waitForFetch function
 
 Similar to `waitForPromise`, `waitForFetch` wraps the `fetch` promise, but also wraps the response parsing functions, `text`, `json`, etc.
