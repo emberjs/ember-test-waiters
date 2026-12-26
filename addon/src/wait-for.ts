@@ -11,6 +11,7 @@ type CoroutineFunction<A extends Array<any>, T> = (...args: A) => CoroutineGener
 type CoroutineFunctionArguments = [CoroutineFunction<any[], any>, string?];
 
 type DecoratorArguments = [object, string, PropertyDescriptor, string?];
+type StandardDecoratorArguments = [Function, ClassMethodDecoratorContext];
 
 /**
  * A convenient utility function to simplify waiting for async. Can be used
@@ -63,9 +64,21 @@ export default function waitFor(
   descriptor: PropertyDescriptor,
   label?: string
 ): PropertyDescriptor;
+export default function waitFor<Method extends (...args: any[]) => any>(
+  method: Method,
+  context: ClassMethodDecoratorContext
+): Method;
 export default function waitFor(
-  ...args: AsyncFunctionArguments | CoroutineFunctionArguments | DecoratorArguments
+  ...args:
+    | AsyncFunctionArguments
+    | CoroutineFunctionArguments
+    | DecoratorArguments
+    | StandardDecoratorArguments
 ): PropertyDescriptor | Function | CoroutineFunction<any[], any> {
+  if (isStandardDecorator(args)) {
+    return wrapFunction(args[0]);
+  }
+
   const isFunction = args.length < 3;
 
   if (isFunction) {
@@ -85,6 +98,14 @@ export default function waitFor(
 
     return descriptor;
   }
+}
+
+/**
+ * Standard decorators receive the method and a context,
+ * where the function form has an optional label.
+ */
+function isStandardDecorator(args: unknown[]): args is StandardDecoratorArguments {
+  return args.length === 2 && typeof args[1] === 'object' && args[1] !== null;
 }
 
 function wrapFunction(fn: Function, label?: string) {

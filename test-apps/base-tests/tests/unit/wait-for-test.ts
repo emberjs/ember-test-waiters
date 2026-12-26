@@ -80,11 +80,40 @@ if (macroCondition(isDevelopingApp())) {
             throw new Error('doh!');
           }
         }
+
+        // This app compiles legacy decorators, so this calls waitFor
+        // with the arguments that a standard decorator receives.
+        const standardWaitFor = (
+          name: string,
+          method: (...args: any[]) => Promise<any>,
+        ) =>
+          waitFor(method, { kind: 'method', name, addInitializer() {} } as any);
+
+        class StandardThing {
+          doAsyncStuff = standardWaitFor(
+            'doAsyncStuff',
+            async function (...args: any) {
+              await new Promise((resolve) => {
+                setTimeout(resolve, 10);
+              });
+              return args.reverse();
+            },
+          );
+
+          asyncThrow = standardWaitFor('asyncThrow', async function () {
+            await new Promise((resolve) => {
+              setTimeout(resolve, 10);
+            });
+            throw new Error('doh!');
+          });
+        }
+
         return {
           name,
           waiterName: '@ember/test-waiters:promise-waiter',
           EmberObjectThing,
           NativeThing,
+          StandardThing,
         };
       },
     );
@@ -92,7 +121,7 @@ if (macroCondition(isDevelopingApp())) {
     const testModules = [...promiseTestModules];
 
     testModules.forEach(
-      ({ name, waiterName, EmberObjectThing, NativeThing }) => {
+      ({ name, waiterName, EmberObjectThing, NativeThing, StandardThing }) => {
         module(name, function () {
           const invocationType = [
             {
@@ -113,6 +142,15 @@ if (macroCondition(isDevelopingApp())) {
               },
               createThrowingPromise() {
                 return new NativeThing().asyncThrow();
+              },
+            },
+            {
+              name: 'standard decorator',
+              createPromise(...args: any[]) {
+                return new StandardThing().doAsyncStuff(...args);
+              },
+              createThrowingPromise() {
+                return new StandardThing().asyncThrow();
               },
             },
           ];
